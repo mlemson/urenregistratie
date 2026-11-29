@@ -25,6 +25,22 @@ function run(a,d,createDemo){
  const e={button:0,pointerType:'mouse',pointerId:1,target:{closest(){return slot}},clientY:60,preventDefault(){}};
  handlers.pointerdown(e);handlers.pointermove({...e,clientY:150});handlers.pointerup({...e,clientY:150});
  ok(selected?.member==='demo-admin'&&selected.start==='09:00'&&selected.end==='10:30','drag retains employee and time');
+ const empty=a.render({...ctx,entries:[]});
+ ok(empty.includes('data-time="07:00"')&&empty.includes('data-time="18:30"'),'standard hours available on empty calendar');
+ ok(!empty.includes('data-time="06:30"')&&!empty.includes('data-time="19:00"'),'standard compact range');
+ ok(empty.includes('data-action="agenda-hours"')&&empty.includes('aria-pressed="false"'),'full-day switch available');
+ const full=a.render({...ctx,entries:[],fullDay:true});
+ ok(full.includes('data-time="00:00"')&&full.includes('data-time="23:30"')&&full.includes('aria-pressed="true"'),'full-day empty slots');
+ const early={Id:'early',Datum:'2026-11-25',Projectnummer:'P2601',Activiteit:'Ontwerp',MemberId:'demo-owner',Uren:1,Begintijd:'05:30',Eindtijd:'06:30'};
+ const late={...early,Id:'late',Begintijd:'20:30',Eindtijd:'21:30'};
+ const extended=a.render({...ctx,entries:[early,late]});
+ ok(extended.includes('data-time="04:00"')&&extended.includes('data-time="22:30"'),'auto expands with margin for early and late events');
+ ok(extended.includes('data-id="early"')&&extended.includes('data-id="late"'),'extended event cards visible');
+ ok(a.timeBounds([{start:0,end:1439}]).minHour===0&&a.timeBounds([{start:0,end:1439}]).maxHour===24,'time bounds clamped');
+ ok(a.slotEnd('23:30')==='23:59'&&a.slotEnd('06:30')==='07:30'&&a.slotEnd('')==='','late click preserves valid start/end');
+ ok(d.rangeAt(1410,1440,0,60,1440).end===1439,'late drag uses valid same-day end');
+ ok(!month.includes('data-action="agenda-hours"'),'month has no time switch');
+ ok(empty.includes('tabindex="0" role="region"'),'scroll area keyboard accessible');
  return n;
 }
 console.log(run(w.LAAgenda,w.LAAgendaDrag,require('./demo-api.js'))+' agenda checks passed');

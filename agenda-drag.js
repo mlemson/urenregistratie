@@ -11,7 +11,7 @@ function minutes(value){
 function clock(value){return String(Math.floor(value/60)).padStart(2,'0')+':'+String(value%60).padStart(2,'0');}
 function rangeAt(anchor,y,base,pxPerHour,height){
  if(!Number.isFinite(anchor)||!Number.isFinite(y)||!Number.isFinite(base)||!Number.isFinite(pxPerHour)||pxPerHour<=0||!Number.isFinite(height)||height<=0)return null;
- const last=Math.min(1440,base+Math.round(height/pxPerHour*60));
+ const last=Math.min(1439,base+Math.round(height/pxPerHour*60));
  const endpoint=Math.min(last,Math.max(base,base+Math.round((Math.max(0,Math.min(height,y))/pxPerHour*60)/STEP)*STEP));
  const start=Math.min(anchor,endpoint);
  const end=endpoint===anchor?Math.min(last,anchor+STEP):Math.max(anchor,endpoint);
