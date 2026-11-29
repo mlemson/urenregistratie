@@ -90,3 +90,7 @@ body.team-dark .agenda-legend-dot{background:repeating-linear-gradient(135deg,#4
 body.team-dark .agenda-month-day.other-month{color:#a5baad}
 body.team-dark .agenda-month-day:disabled{opacity:.55}
 /* The test checks the palette in both modes, including hovered table rows. */
+
+.team-dark .agenda-grid-compact .agenda-day-track{background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 29px,#304137 29px,#304137 30px,transparent 30px,transparent 59px,#405247 59px,#405247 60px)}
+.team-dark .agenda-grid-team .agenda-day-header,.team-dark .agenda-grid-team .agenda-day-track.agenda-day-first,.team-dark .agenda-member-heads,.team-dark .agenda-member-head{border-color:#536b5c}
+.team-dark .agenda-member-head b{color:var(--text)}
