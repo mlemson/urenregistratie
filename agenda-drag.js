@@ -37,7 +37,7 @@ function install({element,onSelect}={}){
   const base=Number(track.dataset.startMinute),hourPx=Number(track.dataset.hourHeight);
   const anchor=minutes(slot.dataset.time);
   if(!date||anchor===null||!Number.isFinite(base)||!hourPx)return;
-  active={pointerId:event.pointerId,track,date,base,hourPx,anchor,startY:event.clientY,moved:false,range:null,preview:null};
+  active={pointerId:event.pointerId,track,date,member:track.dataset.member,base,hourPx,anchor,startY:event.clientY,moved:false,range:null,preview:null};
  },true);
  function update(event){
   if(!active||event.pointerId!==active.pointerId)return;
@@ -63,14 +63,14 @@ function install({element,onSelect}={}){
  element.addEventListener('pointerup',event=>{
   if(!active||event.pointerId!==active.pointerId)return;
   update(event);
-  const chosen=active.moved?{date:active.date,...active.range}:null;
+  const chosen=active.moved?{date:active.date,member:active.member,...active.range}:null;
   clear();
   if(!chosen)return; // Normale klik gebruikt de bestaande knop en stelt één uur voor.
   event.preventDefault();
   swallow=true;
   // De browser kan na pointerup nog een click afvuren op het oorspronkelijke vak.
   setTimeout(()=>{swallow=false;},0);
-  onSelect({date:chosen.date,start:clock(chosen.start),end:clock(chosen.end)});
+  onSelect({date:chosen.date,...(chosen.member?{member:chosen.member}:{}),start:clock(chosen.start),end:clock(chosen.end)});
  },true);
  element.addEventListener('pointercancel',clear,true);
  element.addEventListener('keydown',event=>{if(event.key==='Escape')clear();},true);

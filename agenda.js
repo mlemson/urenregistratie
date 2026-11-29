@@ -24,7 +24,7 @@ function isRelevant(row,filters){return selectedInYear(row.Datum,filters.year)&&
 function weekDates(anchor){const start=weekStart(anchor);return Array.from({length:7},(_,i)=>shift(start,i));}
 function monthDates(anchor){const d=toDate(anchor)||new Date();const first=iso(new Date(d.getFullYear(),d.getMonth(),1,12));const start=weekStart(first);const last=new Date(d.getFullYear(),d.getMonth()+1,0,12);const days=Math.ceil((Math.round((last-toDate(start))/86400000)+1)/7)*7;return Array.from({length:days},(_,i)=>shift(start,i));}
 function dateText(d){const v=toDate(d);return v?DAYS[(v.getDay()+6)%7]+' '+v.getDate()+' '+MONTHS[v.getMonth()].slice(0,3):d;}
-function rowTitle(r,getName){return String(r.Projectnummer||'')+' · '+String(getName(r.Projectnummer)||'')+(r.Activiteit?' · '+r.Activiteit:'');}
+function rowTitle(r,getName){return String(r.Projectnummer||'')+' · '+String(getName(r.Projectnummer)||'')+(r.Activiteit?' · '+r.Activiteit:'')+(r.MemberName?' · '+r.MemberName:'');}
 function layout(entries,timeFor=interval){
  const events=entries.map(r=>({row:r,time:timeFor(r),approximate:!interval(r)})).filter(x=>x.time).sort((a,b)=>a.time.start-b.time.start||a.time.end-b.time.end);
  const clusters=[];let cluster=[],finish=-1;
@@ -65,38 +65,41 @@ function allocateUntimed(records, startMinute=8*60){
 function timeWeek(ctx,days,rows){
  const now=ctx.today;
  const assigned=days.map(date=>rows.filter(r=>r.Datum===date));
- const visual=assigned.map(records=>allocateUntimed(records));
+ const grouped=Array.isArray(ctx.members)&&ctx.members.length>1;
+ const lanes=grouped?ctx.members:[null];
+ const tracks=days.flatMap((date,i)=>lanes.map((member,j)=>({date,member,first:j===0,records:member?assigned[i].filter(r=>String(r.MemberId)===String(member.id)):assigned[i]})));
+ const visual=tracks.map(t=>allocateUntimed(t.records));
  const intervals=assigned.flat().map(interval).filter(Boolean);
  const approximate=visual.flatMap(x=>Array.from(x.slots.values()));
  const allTimes=intervals.concat(approximate);
  const minHour=Math.max(0,Math.min(8,...allTimes.map(t=>Math.floor(t.start/60))));
  const maxHour=Math.min(24,Math.max(19,...allTimes.map(t=>Math.ceil(t.end/60))));
- const pxPerHour=76,height=(maxHour-minHour)*pxPerHour;
- const headers=days.map((date,i)=>'<div class="agenda-day-header '+(date===now?'today ':'')+(selectedInYear(date,ctx.year)?'':'outside-year')+'"><span>'+DAYS[(toDate(date).getDay()+6)%7]+'</span><strong>'+Number(date.slice(-2))+'</strong><small>'+fmt(assigned[i].reduce((a,r)=>a+Number(r.Uren||0),0))+' u</small></div>').join('');
+ const pxPerHour=ctx.compact?60:76,height=(maxHour-minHour)*pxPerHour;
+ const headers=days.map((date,i)=>'<div class="agenda-day-header '+(date===now?'today ':'')+(selectedInYear(date,ctx.year)?'':'outside-year')+'"><span>'+DAYS[(toDate(date).getDay()+6)%7]+'</span><strong>'+Number(date.slice(-2))+'</strong><small>'+fmt(assigned[i].reduce((a,r)=>a+Number(r.Uren||0),0))+' u</small>'+(grouped?'<div class="agenda-member-heads">'+lanes.map(member=>'<div class="agenda-member-head" title="'+esc(member.name)+'"><b>'+esc(member.label||member.name)+'</b><small>'+fmt(assigned[i].filter(r=>String(r.MemberId)===String(member.id)).reduce((a,r)=>a+Number(r.Uren||0),0))+' u</small></div>').join('')+'</div>':'')+'</div>').join('');
  const timeAxis=Array.from({length:maxHour-minHour+1},(_,i)=>'<span style="top:'+(i*pxPerHour)+'px">'+pad(minHour+i)+':00</span>').join('');
- const schedules=days.map((date,idx)=>{
+ const schedules=tracks.map(({date,member,first,records},idx)=>{
   const allowed=selectedInYear(date,ctx.year);
   const approx=visual[idx].slots;
-  const planned=layout(assigned[idx],r=>interval(r)||approx.get(r)||null);
-  const slots=allowed?Array.from({length:(maxHour-minHour)*2},(_,i)=>'<button type="button" class="agenda-slot" style="top:'+(i*pxPerHour/2)+'px;height:'+(pxPerHour/2)+'px" data-action="agenda-new" data-date="'+date+'" data-time="'+pad(minHour+Math.floor(i/2))+':'+(i%2?'30':'00')+'" aria-label="Toevoegen '+esc(date)+' '+pad(minHour+Math.floor(i/2))+':'+(i%2?'30':'00')+'"></button>').join(''):'';
+  const planned=layout(records,r=>interval(r)||approx.get(r)||null);
+  const slots=allowed&&(!member||member.active!==false)?Array.from({length:(maxHour-minHour)*2},(_,i)=>'<button type="button" class="agenda-slot" style="top:'+(i*pxPerHour/2)+'px;height:'+(pxPerHour/2)+'px" data-action="agenda-new" data-date="'+date+'" '+(member&&member.active!==false?'data-member="'+esc(member.id)+'" ':'')+'data-time="'+pad(minHour+Math.floor(i/2))+':'+(i%2?'30':'00')+'" aria-label="Toevoegen '+esc(date)+' '+pad(minHour+Math.floor(i/2))+':'+(i%2?'30':'00')+'"></button>').join(''):'';
   const cards=planned.map(x=>{
     const r=x.row,t=x.time;const c=palette(r.Projectnummer),top=(t.start-minHour*60)*pxPerHour/60,cardH=Math.max(18,(t.end-t.start)*pxPerHour/60-3);
-    const width=100/x.columns,left=x.column*width;const eventWidth=x.approximate?'calc('+width+'% - 19px)':'calc('+width+'% - 4px)';
+    const width=100/x.columns,left=x.column*width;const eventWidth=x.approximate?'calc('+width+'% - '+(ctx.compact?7:19)+'px)':'calc('+width+'% - '+(ctx.compact?6:4)+'px)';
     const approxClass=x.approximate?' agenda-event-untimed':'';
     const timeLabel=pad(Math.floor(t.start/60))+':'+pad(t.start%60)+'–'+pad(Math.floor(t.end/60))+':'+pad(t.end%60);
     const label=x.approximate?'Indicatief '+timeLabel+' · geen geregistreerde tijden':timeLabel;
     const hint=x.approximate?' Tijd niet geregistreerd; alleen visueel vanaf 08:00 ingedeeld.':'';
-    return '<button type="button" data-action="agenda-edit" data-id="'+esc(r.Id)+'" class="agenda-event'+approxClass+'" style="--event-color:'+c[0]+';--event-bg:'+c[1]+';top:'+Math.max(0,top)+'px;height:'+cardH+'px;left:calc('+left+'% + 2px);width:'+eventWidth+'" title="'+esc(rowTitle(r,ctx.getProjectName)+hint)+'"><span class="agenda-event-time">'+esc(label)+'</span><strong>'+esc(r.Projectnummer)+' · '+esc(r.Activiteit||'Werk')+'</strong><small>'+fmt(r.Uren)+' uur · '+esc(ctx.getProjectName(r.Projectnummer))+'</small></button>';
+    return '<button type="button" data-action="agenda-edit" data-id="'+esc(r.Id)+'" class="agenda-event'+approxClass+'" style="--event-color:'+c[0]+';--event-bg:'+c[1]+';top:'+Math.max(0,top)+'px;height:'+cardH+'px;left:calc('+left+'% + 2px);width:'+eventWidth+'" title="'+esc(rowTitle(r,ctx.getProjectName)+hint)+'"><span class="agenda-event-time">'+esc(label)+'</span><strong>'+esc(r.Projectnummer)+' · '+esc(r.Activiteit||'Werk')+'</strong><small>'+fmt(r.Uren)+' u · '+esc(ctx.getProjectName(r.Projectnummer))+'</small></button>';
   }).join('');
-  return '<div class="agenda-day-track '+(date===now?'today ':'')+(allowed?'':'outside-year')+'" data-agenda-date="'+date+'" data-start-minute="'+(minHour*60)+'" data-hour-height="'+pxPerHour+'" style="height:'+height+'px">'+slots+cards+'</div>';
+  return '<div class="agenda-day-track '+(date===now?'today ':'')+(allowed?'':'outside-year')+(grouped&&first?' agenda-day-first':'')+'" data-agenda-date="'+date+'" '+(member?'data-member="'+esc(member.id)+'" ':'')+'data-start-minute="'+(minHour*60)+'" data-hour-height="'+pxPerHour+'" style="height:'+height+'px">'+slots+cards+'</div>';
  }).join('');
- const excess=visual.map((result,i)=>({date:days[i],items:result.overflow})).filter(x=>x.items.length);
- const excessMarkup=excess.length?'<div class="agenda-unscheduled"><div class="agenda-unscheduled-heading"><strong>Niet ingetekend</strong><span>Extra registraties die niet meer tussen 08:00 en 24:00 passen</span></div>'+excess.map(x=>'<div class="agenda-unscheduled-day"><div><strong>'+esc(dateText(x.date))+'</strong></div><div class="agenda-unscheduled-cards">'+x.items.map(r=>{const c=palette(r.Projectnummer);return '<button type="button" data-action="agenda-edit" data-id="'+esc(r.Id)+'" class="agenda-unscheduled-item" style="--event-color:'+c[0]+';--event-bg:'+c[1]+'"><strong>'+esc(r.Projectnummer)+'</strong><span>'+esc(r.Activiteit||'Werk')+'</span><em>'+fmt(r.Uren)+' u</em></button>';}).join('')+'</div></div>').join('')+'</div>':'';
- return '<div class="agenda-main"><div class="agenda-grid-scroll"><div class="agenda-grid" style="--agenda-days:'+days.length+'"><div class="agenda-top-corner">Tijd</div>'+headers+'<div class="agenda-times" style="height:'+height+'px">'+timeAxis+'</div>'+schedules+'</div></div><div class="agenda-visual-legend"><span class="agenda-legend-dot"></span><strong>Zonder tijd</strong><span>Gestreepte blokken worden alleen ter indicatie vanaf 08:00 weergegeven; oorspronkelijke tijden blijven leeg.</span></div>'+excessMarkup+'</div>';
+ const excess=visual.map((result,i)=>({date:tracks[i].date,member:tracks[i].member,items:result.overflow})).filter(x=>x.items.length);
+ const excessMarkup=excess.length?'<div class="agenda-unscheduled"><div class="agenda-unscheduled-heading"><strong>Niet ingetekend</strong><span>Extra registraties die niet meer tussen 08:00 en 24:00 passen</span></div>'+excess.map(x=>'<div class="agenda-unscheduled-day"><div><strong>'+esc(dateText(x.date)+(x.member?' · '+(x.member.label||x.member.name):''))+'</strong></div><div class="agenda-unscheduled-cards">'+x.items.map(r=>{const c=palette(r.Projectnummer);return '<button type="button" data-action="agenda-edit" data-id="'+esc(r.Id)+'" class="agenda-unscheduled-item" style="--event-color:'+c[0]+';--event-bg:'+c[1]+'"><strong>'+esc(r.Projectnummer)+'</strong><span>'+esc(r.Activiteit||'Werk')+'</span><em>'+fmt(r.Uren)+' u</em></button>';}).join('')+'</div></div>').join('')+'</div>':'';
+ return '<div class="agenda-main"><div class="agenda-grid-scroll"><div class="agenda-grid'+(ctx.compact?' agenda-grid-compact':'')+(grouped?' agenda-grid-team':'')+'" style="--agenda-days:'+days.length+';--agenda-lanes:'+lanes.length+';--agenda-columns:'+(days.length*lanes.length)+'"><div class="agenda-top-corner">Tijd</div>'+headers+'<div class="agenda-times" style="height:'+height+'px">'+timeAxis+'</div>'+schedules+'</div></div><div class="agenda-visual-legend"><span class="agenda-legend-dot"></span><strong>Zonder tijd</strong><span>Gestreepte blokken worden alleen ter indicatie vanaf 08:00 weergegeven; oorspronkelijke tijden blijven leeg.</span></div>'+excessMarkup+'</div>';
 }
 function monthView(ctx,rows){const grid=monthDates(ctx.anchor),month=(toDate(ctx.anchor)||new Date()).getMonth();const dayNames=DAYS.map(x=>'<span>'+x+'</span>').join('');
  const days=grid.map(date=>{const values=rows.filter(r=>r.Datum===date),active=toDate(date)?.getMonth()===month,valid=selectedInYear(date,ctx.year);
- return '<button type="button" data-action="agenda-select-day" data-date="'+date+'" '+(!valid?'disabled':'')+' class="agenda-month-day '+(!active?'other-month ':'')+(date===ctx.today?'today':'')+'"><span class="agenda-month-number">'+Number(date.slice(-2))+'</span>'+(values.length?'<strong>'+fmt(values.reduce((n,r)=>n+Number(r.Uren||0),0))+' u</strong>':'')+values.slice(0,3).map(r=>{const c=palette(r.Projectnummer);return '<span class="agenda-month-item" style="--event-color:'+c[0]+';--event-bg:'+c[1]+'">'+esc(r.Projectnummer)+' · '+esc(r.Activiteit||'Werk')+'</span>';}).join('')+(values.length>3?'<small>+'+(values.length-3)+' meer</small>':'')+'</button>';}).join('');
+ return '<button type="button" data-action="agenda-select-day" data-date="'+date+'" '+(!valid?'disabled':'')+' class="agenda-month-day '+(!active?'other-month ':'')+(date===ctx.today?'today':'')+'"><span class="agenda-month-number">'+Number(date.slice(-2))+'</span>'+(values.length?'<strong>'+fmt(values.reduce((n,r)=>n+Number(r.Uren||0),0))+' u</strong>':'')+values.slice(0,3).map(r=>{const c=palette(r.Projectnummer);return '<span class="agenda-month-item" style="--event-color:'+c[0]+';--event-bg:'+c[1]+'">'+esc(r.Projectnummer)+' · '+esc(r.Activiteit||'Werk')+(r.MemberName?' · '+esc(r.MemberName):'')+'</span>';}).join('')+(values.length>3?'<small>+'+(values.length-3)+' meer</small>':'')+'</button>';}).join('');
  return '<div class="agenda-month-wrap"><div class="agenda-month-labels">'+dayNames+'</div><div class="agenda-month-grid">'+days+'</div></div>';
 }
 function render(ctx){

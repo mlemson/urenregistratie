@@ -19,9 +19,27 @@ function createDemo(now = new Date(), makeId = () => crypto.randomUUID()) {
         const d=new Date(now.getFullYear(),month,day,12);
         if(d.getDay()===0||d.getDay()===6)continue;
         for(let j=0;j<3;j++){
-          const p=projects[(day+j+offset)%4],a=p.code==='INT'?activities[3]:activities[(day+j)%3];
-          const h=2+(day+j)%5;
-          entries.push({id:'demo-entry-'+(++idx),rev:1,member_id:members[j].id,project:p.code,date:dateAt(month,day),activity:a.name,kind:a.kind,note:p.code==='INT'?'Interne planning':'Voorbeeldwerkzaamheden',start:'09:00',end:String(9+h).padStart(2,'0')+':00',minutes:h*60,km:day%5===0?24:0,from_pc:day%5===0?'1234 AB':'',to_pc:day%5===0?'5678 CD':'',return_trip:1});
+          const pattern=(day*7+j*3+offset*5)%10;
+          // Part-time days, split shifts, late starts and occasional days off.
+          const shifts=[
+            [[8*60+30,12*60],[13*60,16*60+30]],
+            [[9*60+30,12*60],[12*60+45,16*60]],
+            [[10*60+30,14*60+30]],
+            [[8*60,11*60],[11*60+30,15*60+30]],
+            [[9*60,12*60+30]],
+            [[11*60,13*60],[14*60,17*60+30]],
+            [[8*60+45,12*60],[13*60,15*60]],
+            [[13*60,17*60]],
+            [],
+            [[9*60,12*60],[13*60,17*60]]
+          ][pattern];
+          const clock=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+          shifts.forEach(([start,end],k)=>{
+            const p=projects[(day+j+offset+k*2)%4],a=p.code==='INT'?activities[3]:activities[(day+j+k)%3];
+            const trip=k===0&&day%5===0&&p.code!=='INT';
+            entries.push({id:'demo-entry-'+(++idx),rev:1,member_id:members[j].id,project:p.code,date:dateAt(month,day),activity:a.name,kind:a.kind,note:p.code==='INT'?'Interne planning':['Schetsontwerp','Projectafstemming','Uitwerking tekeningen'][(day+j+k)%3],start:clock(start),end:clock(end),minutes:end-start,km:trip?24:0,from_pc:trip?'1234 AB':'',to_pc:trip?'5678 CD':'',return_trip:1});
+          });
+          if(pattern===8&&(day+j)%2===0)entries.push({id:'demo-entry-'+(++idx),rev:1,member_id:members[j].id,project:'INT',date:dateAt(month,day),activity:'Administratie',kind:'INDIRECT',note:'Korte administratie, zonder vaste tijd',start:'',end:'',minutes:90,km:0,from_pc:'',to_pc:'',return_trip:1});
         }
       }
     }
