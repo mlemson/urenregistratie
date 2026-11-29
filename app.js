@@ -239,7 +239,7 @@ function renderAgenda(){
  if(!calendar){$('app').innerHTML='<div class="card card-pad">Agenda is niet geladen. Vernieuw de website.</div>';return;}
  if(!/^\d{4}-\d{2}-\d{2}$/.test(app.agendaDate))app.agendaDate=`${app.year}-01-01`;
  $('app').innerHTML=timerPanel()+calendar.render({
-  year:app.year,anchor:app.agendaDate,mode:app.agendaMode,project:app.agendaProject,kind:app.agendaKind,
+  year:app.year,anchor:app.agendaDate,mode:app.agendaMode,fullDay:!!app.agendaFullDay,project:app.agendaProject,kind:app.agendaKind,
   selectedId:app.agendaSelected,today:today(),entries:app.db.Registraties,projects:app.db.Projecten,
   getProjectName:projectName
  });
@@ -575,8 +575,7 @@ function agendaNew(btn){if(!requireLogin())return;
   const selectedDuration=window.LAAgenda.duration(start,requestedEnd);
   if(selectedDuration!==null&&selectedDuration>0)end=requestedEnd;
   else{
-   const n=window.LAAgenda.minute(start);
-   if(n!==null&&n+60<24*60)end=String(Math.floor((n+60)/60)).padStart(2,'0')+':'+String((n+60)%60).padStart(2,'0');
+   end=window.LAAgenda.slotEnd(start);
   }
  }
  const hours=window.LAAgenda?.duration(start,end)||1;
@@ -586,6 +585,7 @@ function clickAction(action,btn){if(!['connect-cloud','close-modal'].includes(ac
 case 'dashboard-month':app.dashboardMonth=app.dashboardMonth===Number(btn.dataset.month)?0:Number(btn.dataset.month);render();break;case 'dashboard-more':app.dashboardMore=!app.dashboardMore;render();break;case 'dashboard-project':openDashboardProject(btn.dataset.id);break;case 'dashboard-project-entries':app.month=app.dashboardMonth||app.month;app.monthProject=btn.dataset.id;app.page='maandoverzicht';closeModal();eventRender();break;case 'dashboard-project-new':{const pr=btn.dataset.id;closeModal();openEntryEditor('',{Projectnummer:pr});break;}case 'dashboard-show-projects':app.page='projecten';eventRender();break;case 'dashboard-show-records':app.month=app.dashboardMonth||app.month;app.showAllEntries=true;app.page='registreren';eventRender();break;case 'new-entry':openEntryEditor('');break;case 'timer-start':case 'timer-pause':case 'timer-resume':case 'timer-register':case 'timer-clear':timerAction(action);break;case 'repeat-entry':repeatEntry(btn.dataset.id);break;case 'agenda-prev':agendaNavigate(-1);break;
 case 'agenda-next':agendaNavigate(1);break;
 case 'agenda-today':app.agendaDate=yearFromDate(today())===app.year?today():`${app.year}-01-01`;app.agendaSelected='';render();break;
+case 'agenda-hours':app.agendaFullDay=!app.agendaFullDay;render();break;
 case 'agenda-mode':app.agendaMode=btn.dataset.mode||'week';render();break;
 case 'agenda-select-day':app.agendaDate=btn.dataset.date;app.agendaMode='dag';app.agendaSelected='';render();break;
 case 'agenda-new':agendaNew(btn);break;
