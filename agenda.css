@@ -79,3 +79,20 @@
 .agenda-grid-team .agenda-event-time{font-size:9px}
 @media(max-width:700px){.agenda-grid-compact{grid-template-columns:42px repeat(var(--agenda-days),minmax(128px,1fr))}.agenda-grid-team{grid-template-columns:42px repeat(var(--agenda-columns),minmax(88px,1fr))}}
 @media print{.agenda-grid-team{grid-template-columns:40px repeat(var(--agenda-columns),minmax(0,1fr))}}
+
+/* Keep all day/member totals inside sticky headers, including at browser zoom. */
+.agenda-grid-team .agenda-day-header,.agenda-grid-team .agenda-top-corner{height:auto;min-height:106px;box-sizing:border-box}
+.agenda-grid-team .agenda-day-header{padding:5px 0 0;gap:1px}
+.agenda-grid-team .agenda-day-header>span{line-height:14px;flex:none}
+.agenda-grid-team .agenda-day-header>strong{line-height:24px;flex:none}
+.agenda-grid-team .agenda-day-header>small{line-height:15px;flex:none;font-size:11px;font-variant-numeric:tabular-nums}
+.agenda-grid-team .agenda-member-heads{flex:none;margin-top:auto}
+.agenda-grid-team .agenda-member-head{padding:5px 3px 6px;gap:2px}
+.agenda-grid-team .agenda-member-head b{line-height:14px}
+.agenda-grid-team .agenda-member-head small{font-size:10px;line-height:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.agenda-grid-compact:not(.agenda-grid-team) .agenda-day-header,.agenda-grid-compact:not(.agenda-grid-team) .agenda-top-corner{height:auto;min-height:66px}
+.agenda-times span:first-child{transform:translateY(1px)}
+.agenda-times span:last-child{transform:translateY(-13px)}
+.agenda-grid-scroll:focus-visible{outline:2px solid #3c9b80;outline-offset:-2px}
+.agenda-grid-scroll{overscroll-behavior:contain}
+.agenda-filters [data-action="agenda-hours"]{white-space:nowrap;align-self:end}
