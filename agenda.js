@@ -49,7 +49,12 @@ function rightDetail(ctx,selected){
  return '<aside class="agenda-aside"><div class="agenda-aside-title">Registratie</div>'+(r?'<div class="agenda-detail"><div class="agenda-detail-date">'+esc(dateText(r.Datum))+'</div><div class="agenda-detail-project"><span class="agenda-detail-dot" style="background:'+color+'"></span>'+esc(r.Projectnummer)+' · '+esc(name(r.Projectnummer))+'</div><h3>'+esc(r.Activiteit||'Werkzaamheden')+'</h3><p>'+esc(r.Omschrijving||'Geen aanvullende omschrijving')+'</p><dl><dt>Tijd</dt><dd>'+(time?esc(r.Begintijd)+'–'+esc(r.Eindtijd):'Geen vaste tijden')+'</dd><dt>Uren</dt><dd>'+fmt(r.Uren)+' uur</dd><dt>Kilometers</dt><dd>'+fmt(r.Km)+' km</dd></dl>'+button('Bewerken','agenda-edit','agenda-primary','data-id="'+esc(r.Id)+'"')+'</div>':'<div class="agenda-aside-empty">Klik op een registratie om deze te bewerken. Klik op een leeg tijdvak om uren toe te voegen.</div>')+
  '<div class="agenda-aside-hint"><strong>Registreren zonder tijd</strong><p>Gebruik + Registratie en laat de begintijd en eindtijd leeg. Bestaande uren blijven gewoon meetellen.</p></div></aside>';
 }
-function controls(ctx){return '<div class="agenda-filters"><label>Project <select id="agendaProjectFilter">'+projectOptions(ctx.projects||[],ctx.project)+'</select></label><label>Uren <select id="agendaKindFilter"><option value="">Direct en indirect</option><option value="DIRECT" '+(ctx.kind==='DIRECT'?'selected':'')+'>Direct</option><option value="INDIRECT" '+(ctx.kind==='INDIRECT'?'selected':'')+'>Indirect</option></select></label><span class="agenda-filters-caption">Klik voor één uur · sleep over meerdere tijdvakken</span></div>';}
+function timeBounds(times,fullDay=false){
+ if(fullDay)return {minHour:0,maxHour:24};
+ return {minHour:Math.max(0,Math.min(7,...times.map(t=>Math.floor(t.start/60)-1))),maxHour:Math.min(24,Math.max(19,...times.map(t=>Math.ceil(t.end/60)+1)))};
+}
+function slotEnd(start){const m=minute(start);if(m===null||m>=1439)return '';const end=Math.min(1439,m+60);return pad(Math.floor(end/60))+':'+pad(end%60);}
+function controls(ctx){return '<div class="agenda-filters"><label>Project <select id="agendaProjectFilter">'+projectOptions(ctx.projects||[],ctx.project)+'</select></label><label>Uren <select id="agendaKindFilter"><option value="">Direct en indirect</option><option value="DIRECT" '+(ctx.kind==='DIRECT'?'selected':'')+'>Direct</option><option value="INDIRECT" '+(ctx.kind==='INDIRECT'?'selected':'')+'>Indirect</option></select></label>'+(ctx.mode==='maand'?'':button(ctx.fullDay?'Werkuren':'Hele dag (24 u)','agenda-hours',ctx.fullDay?'active':'','aria-pressed="'+!!ctx.fullDay+'" title="'+(ctx.fullDay?'Toon standaarduren':'Toon alle tijden vanaf 00:00')+'"'))+'<span class="agenda-filters-caption">Klik of sleep om te registreren · scroll voor meer tijden</span></div>';}
 
 /** Historical records remain without saved times. Their blocks are *visual only*. */
 function allocateUntimed(records, startMinute=8*60){
@@ -72,8 +77,7 @@ function timeWeek(ctx,days,rows){
  const intervals=assigned.flat().map(interval).filter(Boolean);
  const approximate=visual.flatMap(x=>Array.from(x.slots.values()));
  const allTimes=intervals.concat(approximate);
- const minHour=Math.max(0,Math.min(8,...allTimes.map(t=>Math.floor(t.start/60))));
- const maxHour=Math.min(24,Math.max(19,...allTimes.map(t=>Math.ceil(t.end/60))));
+ const {minHour,maxHour}=timeBounds(allTimes,ctx.fullDay);
  const pxPerHour=ctx.compact?60:76,height=(maxHour-minHour)*pxPerHour;
  const headers=days.map((date,i)=>'<div class="agenda-day-header '+(date===now?'today ':'')+(selectedInYear(date,ctx.year)?'':'outside-year')+'"><span>'+DAYS[(toDate(date).getDay()+6)%7]+'</span><strong>'+Number(date.slice(-2))+'</strong><small>'+fmt(assigned[i].reduce((a,r)=>a+Number(r.Uren||0),0))+' u</small>'+(grouped?'<div class="agenda-member-heads">'+lanes.map(member=>'<div class="agenda-member-head" title="'+esc(member.name)+'"><b>'+esc(member.label||member.name)+'</b><small>'+fmt(assigned[i].filter(r=>String(r.MemberId)===String(member.id)).reduce((a,r)=>a+Number(r.Uren||0),0))+' u</small></div>').join('')+'</div>':'')+'</div>').join('');
  const timeAxis=Array.from({length:maxHour-minHour+1},(_,i)=>'<span style="top:'+(i*pxPerHour)+'px">'+pad(minHour+i)+':00</span>').join('');
@@ -95,7 +99,7 @@ function timeWeek(ctx,days,rows){
  }).join('');
  const excess=visual.map((result,i)=>({date:tracks[i].date,member:tracks[i].member,items:result.overflow})).filter(x=>x.items.length);
  const excessMarkup=excess.length?'<div class="agenda-unscheduled"><div class="agenda-unscheduled-heading"><strong>Niet ingetekend</strong><span>Extra registraties die niet meer tussen 08:00 en 24:00 passen</span></div>'+excess.map(x=>'<div class="agenda-unscheduled-day"><div><strong>'+esc(dateText(x.date)+(x.member?' · '+(x.member.label||x.member.name):''))+'</strong></div><div class="agenda-unscheduled-cards">'+x.items.map(r=>{const c=palette(r.Projectnummer);return '<button type="button" data-action="agenda-edit" data-id="'+esc(r.Id)+'" class="agenda-unscheduled-item" style="--event-color:'+c[0]+';--event-bg:'+c[1]+'"><strong>'+esc(r.Projectnummer)+'</strong><span>'+esc(r.Activiteit||'Werk')+'</span><em>'+fmt(r.Uren)+' u</em></button>';}).join('')+'</div></div>').join('')+'</div>':'';
- return '<div class="agenda-main"><div class="agenda-grid-scroll"><div class="agenda-grid'+(ctx.compact?' agenda-grid-compact':'')+(grouped?' agenda-grid-team':'')+'" style="--agenda-days:'+days.length+';--agenda-lanes:'+lanes.length+';--agenda-columns:'+(days.length*lanes.length)+'"><div class="agenda-top-corner">Tijd</div>'+headers+'<div class="agenda-times" style="height:'+height+'px">'+timeAxis+'</div>'+schedules+'</div></div><div class="agenda-visual-legend"><span class="agenda-legend-dot"></span><strong>Zonder tijd</strong><span>Gestreepte blokken worden alleen ter indicatie vanaf 08:00 weergegeven; oorspronkelijke tijden blijven leeg.</span></div>'+excessMarkup+'</div>';
+ return '<div class="agenda-main"><div class="agenda-grid-scroll" tabindex="0" role="region" aria-label="Agenda tijden '+pad(minHour)+':00 tot '+pad(maxHour)+':00; scroll om alle tijden te bekijken"><div class="agenda-grid'+(ctx.compact?' agenda-grid-compact':'')+(grouped?' agenda-grid-team':'')+'" style="--agenda-days:'+days.length+';--agenda-lanes:'+lanes.length+';--agenda-columns:'+(days.length*lanes.length)+'"><div class="agenda-top-corner">Tijd</div>'+headers+'<div class="agenda-times" style="height:'+height+'px">'+timeAxis+'</div>'+schedules+'</div></div><div class="agenda-visual-legend"><span class="agenda-legend-dot"></span><strong>Zonder tijd</strong><span>Gestreepte blokken worden alleen ter indicatie vanaf 08:00 weergegeven; oorspronkelijke tijden blijven leeg.</span></div>'+excessMarkup+'</div>';
 }
 function monthView(ctx,rows){const grid=monthDates(ctx.anchor),month=(toDate(ctx.anchor)||new Date()).getMonth();const dayNames=DAYS.map(x=>'<span>'+x+'</span>').join('');
  const days=grid.map(date=>{const values=rows.filter(r=>r.Datum===date),active=toDate(date)?.getMonth()===month,valid=selectedInYear(date,ctx.year);
@@ -112,5 +116,5 @@ function render(ctx){
  const selected=allRows.find(r=>r.Id===ctx.selectedId)||null;
  return agendaHeader(ctx,filtered,title)+'<div class="agenda-shell"><section class="agenda-content">'+controls(ctx)+(ctx.mode==='maand'?monthView(ctx,filtered):timeWeek(ctx,days,filtered))+'</section>'+rightDetail(ctx,selected)+'</div>';
 }
-root.LAAgenda={render,shift,iso,weekStart,weekDates,monthDates,minute,interval,duration,layout,allocateUntimed,isoWeek};
+root.LAAgenda={render,shift,iso,weekStart,weekDates,monthDates,minute,interval,duration,layout,allocateUntimed,isoWeek,timeBounds,slotEnd};
 })(window);
