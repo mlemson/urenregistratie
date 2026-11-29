@@ -1,0 +1,30 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path');const w={};for(const p of ['agenda.js','agenda-drag.js'])new Function('window',fs.readFileSync(path.join(__dirname,'..',p),'utf8'))(w);
+function run(a,d,createDemo){
+ let n=0;const ok=(v,msg)=>{if(!v)throw Error(msg);n++};
+ const db=createDemo(new Date(2026,10,29),()=> 'demo-test').request('/data?year=2026');
+ const rows=db.entries.map(r=>({Id:r.id,Datum:r.date,Projectnummer:r.project,Activiteit:r.activity,MemberId:r.member_id,MemberName:r.member_name,Uren:r.minutes/60,Begintijd:r.start,Eindtijd:r.end,SoortUren:r.kind}));
+ const ctx={year:2026,anchor:'2026-11-25',mode:'werkweek',today:'2026-11-29',compact:true,members:db.members.map(m=>({...m,label:m.name.split(' ')[0]})),entries:rows,projects:[],getProjectName:x=>x};
+ const html=a.render(ctx);const week=rows.filter(r=>r.Datum>='2026-11-23'&&r.Datum<='2026-11-27');const count=(s,re)=>(s.match(re)||[]).length;
+ ok(count(html,/class="agenda-member-head"/g)===15,'15 employee headings');
+ ok(count(html,/class="agenda-day-track /g)===15,'15 lanes');
+ ok(count(html,/data-action="agenda-edit"/g)===week.length,'all week entries rendered exactly once');
+ ok(html.includes('data-hour-height="60"')&&html.includes('--agenda-columns:15'),'compact grid');
+ ok(html.includes('data-member="demo-member" data-time="13:00"'),'click target identifies employee');
+ ok(!/<strong>[^<]* · Mark Jansen<\/strong>/.test(html),'employee not in block heading');
+ ok(new Set(week.map(r=>r.Begintijd).filter(Boolean)).size>=5&&week.some(r=>r.Begintijd>='11:00'),'varied starts');
+ ok(week.some(r=>!r.Begintijd),'untimed entries');
+ const day=a.render({...ctx,mode:'dag'});ok(count(day,/class="agenda-member-head"/g)===3,'day view');
+ const month=a.render({...ctx,mode:'maand'});ok(month.includes('agenda-month-grid')&&month.includes('Thomas van Dijk'),'month retains member label');
+ const single=a.render({...ctx,members:[],entries:rows.filter(r=>r.MemberId==='demo-owner')});ok(count(single,/class="agenda-day-track /g)===5&&!single.includes('agenda-member-head'),'single employee view');
+ const stack=a.render({...ctx,compact:false,members:[]});ok(stack.includes('data-hour-height="76"'),'existing standalone calendar sizing');
+ ok(d.rangeAt(540,120,480,60,660).end===600,'drag scales to compact hour height');
+ const handlers={},doc={createElement(){return {style:{},appendChild(x){this.firstChild=x},remove(){}}}},track={dataset:{agendaDate:'2026-11-25',member:'demo-admin',startMinute:'480',hourHeight:'60'},classList:{contains(){return false}},offsetHeight:660,getBoundingClientRect(){return {top:0,height:660}},appendChild(x){x.parentNode=this}};
+ const slot={dataset:{time:'09:00'},closest(){return track}},element={ownerDocument:doc,contains(){return true},addEventListener(k,f){handlers[k]=f}};let selected;
+ d.install({element,onSelect:x=>selected=x});
+ const e={button:0,pointerType:'mouse',pointerId:1,target:{closest(){return slot}},clientY:60,preventDefault(){}};
+ handlers.pointerdown(e);handlers.pointermove({...e,clientY:150});handlers.pointerup({...e,clientY:150});
+ ok(selected?.member==='demo-admin'&&selected.start==='09:00'&&selected.end==='10:30','drag retains employee and time');
+ return n;
+}
+console.log(run(w.LAAgenda,w.LAAgendaDrag,require('./demo-api.js'))+' agenda checks passed');
