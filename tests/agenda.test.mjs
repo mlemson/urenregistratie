@@ -72,7 +72,7 @@ test('historical entries are visual blocks beginning at 08:00, without writing i
  assert.match(html,/agenda-event-untimed/);
  assert.match(html,/Indicatief 08:00–10:00/);
  assert.match(html,/Indicatief 10:00–11:30/);
- assert.match(html,/data-start-minute="480"/);
+ assert.match(html,/data-start-minute="420"/); // Grid starts at 07:00; untimed blocks still begin at 08:00.
  assert.match(html,/Gestreepte blokken/);
  assert.equal(old.Begintijd,undefined);
  assert.equal(old.Eindtijd,undefined);
