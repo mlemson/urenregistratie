@@ -39,6 +39,8 @@ test('existing STACK homepage: login, dashboard, project, agenda, optional modul
   }
   await route.abort();
  });
+ // Match the fixed November 2026 fixture, regardless of the CI run date.
+ await page.clock.setFixedTime(new Date('2026-11-25T12:00:00Z'));
  await page.goto(origin+'/urenregistratie/');
  await page.getByRole('heading',{name:'Inloggen'}).waitFor();
  assert.equal(await page.locator('body').evaluate(n=>n.classList.contains('stack-authed')),false);
@@ -73,7 +75,17 @@ test('existing STACK homepage: login, dashboard, project, agenda, optional modul
  await page.locator('.billing-ledger [data-action="billing-entry-detail"]').first().click();
  await page.getByRole('heading',{name:'Gekoppelde declaraties',exact:true}).waitFor();
  await page.locator('#dialogRoot [data-action="close-modal"]').click();
+ // Simulate an entry added from another device after the declaration page opened.
+ await page.evaluate(()=>window.__demoDb.Registraties.push({...window.__demoDb.Registraties[0],Id:'R2',Datum:'2026-10-10',Uren:2,VroegerGedeclareerdeUren:0,Omschrijving:'Later toegevoegd'}));
  await page.locator('[data-action="create-bill"]').click();
+ await page.locator('[data-bill-hours="R2"]').waitFor();
+ assert.equal(await page.locator('[data-bill-hours="R2"]').inputValue(),'2');
+ assert.match(await page.locator('.bill-summary').innerText(),/400,00/);
+ assert.equal(await page.locator('#billReference').inputValue(),'2026-041');
+ assert.match(await page.locator('#notice').innerText(),/herberekend/);
+ assert.equal(await page.locator('.billing-history-actions [data-action="billing-claim-detail"]').count(),1);
+ await page.locator('[data-action="create-bill"]').click();
+ await page.getByText('2026-041',{exact:true}).waitFor();
  await page.locator('.billing-history-actions [data-action="billing-claim-detail"]').first().click();
  await page.locator('#dialogRoot .billing-detail').getByText('Schets').waitFor();
  assert.match(await page.locator('#dialogRoot').innerText(),/2026-041/);
@@ -102,6 +114,7 @@ await page.locator('.overview-project').first().click();
  const bg=await page.locator('#agendaProjectFilter').evaluate(n=>getComputedStyle(n).backgroundColor);
  assert.notEqual(bg,'rgb(255, 255, 255)','dark agenda filters must not stay white');
  await page.locator('[data-page="registreren"]').click();
+ const entryCount=await page.locator('.entry').count();
  await page.locator('[data-action="edit-entry"]').first().click();
  await page.locator('#dialogRoot [data-action="delete-entry"]').waitFor();
  await page.locator('#dialogRoot [data-action="delete-entry"]').click();
@@ -113,12 +126,12 @@ await page.locator('.overview-project').first().click();
  await page.locator('#dialogRoot [data-action="save-entry-edit"]').click();
  assert.match(await page.locator('#notice').innerText(),/Registratie toegevoegd/);
  await page.locator('[data-page="registreren"]').click();
- assert.equal(await page.locator('.entry').count(),2);
+ assert.equal(await page.locator('.entry').count(),entryCount+1);
  await page.locator('.entry [data-action="edit-entry"]').first().click();
  page.once('dialog',d=>d.accept());
  await page.locator('#dialogRoot [data-action="delete-entry"]').click();
  assert.match(await page.locator('#notice').innerText(),/Registratie verwijderd/);
- assert.equal(await page.locator('.entry').count(),1);
+ assert.equal(await page.locator('.entry').count(),entryCount);
  await page.locator('[data-page="instellingen"]').click();
  assert.equal(await page.locator('#moduleClients').isChecked(),true);
  assert.equal(await page.locator('#moduleDark').isChecked(),true);

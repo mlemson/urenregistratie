@@ -451,7 +451,45 @@ function saveReview(id){
  for(const row of availableEntries(app.billingProject))app.billHours[row.Id]=availableHours(row);
  closeModal();persist();render();notify('Declaratiestatus opgeslagen.',false,true);return true;
 }
-function createBill(){if(!requireLogin())return;let p=project(app.billingProject);if(!p)return;for(let r of availableEntries(p.Projectnummer)){let v=num(app.billHours[r.Id]??availableHours(r));if(v<0||v>availableHours(r)+.0001){notify('Uren overschrijden het openstaande saldo.',true);return;}}let {hrs,amount,rate}=computedBill(),mode=app.billMethod;if((mode==='Uren'&&hrs<=0)||(mode==='Percentage'&&num(app.billPercentage)<=0)||(mode!=='Uren'&&amount<=0)){notify('Selecteer uren of vul een geldig bedrag in.',true);return;}if(amount<=0&&mode==='Uren'){notify('Stel eerst een uurtarief in bij het project.',true);return;}let d={Id:uid(),Projectnummer:p.Projectnummer,Datum:today(),Kenmerk:$('billReference')?.value.trim()||'',Status:'concept',Methode:mode,Uurtarief:rate,Percentage:mode==='Percentage'?num(app.billPercentage):'',Grondslag:mode==='Percentage'||mode==='Vast bedrag'?num(app.billBase):'',BedragExBtw:amount,BtwPercentage:'',Opmerking:$('billNote')?.value||'',Aangemaakt:new Date().toISOString()};for(let r of availableEntries(p.Projectnummer)){let v=num(app.billHours[r.Id]??availableHours(r));if(v>0)app.db.Declaratieregels.push({Id:uid(),DeclaratieId:d.Id,RegistratieId:r.Id,Uren:v,Omschrijving:r.Activiteit});}app.db.Declaraties.push(d);audit('Toegevoegd','Declaratie',d.Id,`${p.Projectnummer}, ${hrs} uur, ${amount} euro`);persist();initializeBilling(p.Projectnummer);render();notify('Declaratievoorstel vastgelegd. Uren zijn gereserveerd.',false,true);}
+let billingRefreshing=false;
+function billingAvailability(p){return new Map(availableEntries(p).map(r=>[r.Id,availableHours(r)]));}
+function reconcileBillingHours(before,after,selection){
+ const next={};
+ for(const [id,left] of after){
+  const old=before.get(id),chosen=selection[id]??old;
+  next[id]=old===undefined||chosen===undefined||chosen>=old-0.0001?left:Math.min(left,Math.max(0,chosen));
+ }
+ return next;
+}
+function billingAvailabilityChanged(before,after){return before.size!==after.size||[...before].some(([id,left])=>after.get(id)!==left);}
+function billingDraftSnapshot(){return JSON.stringify([app.billingProject,app.billHours,app.billMethod,app.billBase,app.billPercentage,app.billOverride,$('billReference')?.value,$('billNote')?.value]);}
+async function createBill(){
+ if(!requireLogin()||billingRefreshing)return;
+ if(cloudSaving||app.cloud.conflict){notify('Synchroniseer de administratie eerst voordat je een declaratie vastlegt.',true);return;}
+ const year=app.year,p=app.billingProject,session=app.cloud.password,url=app.cloud.url,revision=localRevision,draft=billingDraftSnapshot();
+ const before=billingAvailability(p),oldRate=tariff(project(p));
+ const button=document.querySelector('[data-action="create-bill"]');
+ billingRefreshing=true;if(button)button.disabled=true;
+ try{
+  if(app.cloud.dirty){clearTimeout(saveTimer);await saveCloud();}
+  if(app.cloud.dirty||app.cloud.conflict||!app.cloud.connected)throw Error('Niet alle wijzigingen zijn veilig opgeslagen. Declaratie niet vastgelegd.');
+  const response=await fetch(url+'/api/year/'+year,{headers:cloudHeaders(),cache:'no-store'});
+  if(!response.ok)throw Error('Actuele uren konden niet worden opgehaald. Declaratie niet vastgelegd.');
+  const etag=response.headers.get('etag');if(!etag)throw Error('Bestandsversie ontbreekt. Declaratie niet vastgelegd.');
+  const remote=parseWorkbook(await response.arrayBuffer());
+  if(!app.cloud.connected||app.cloud.password!==session||app.cloud.url!==url||app.year!==year||localRevision!==revision||app.cloud.dirty||cloudSaving||app.page!=='declaraties'||billingDraftSnapshot()!==draft)throw Error('De administratie of het voorstel is intussen gewijzigd. Probeer opnieuw.');
+  app.db=remote;app.cloud.etag=etag;
+  try{safeLocal.setItem(`la-db-${year}`,JSON.stringify(remote));safeLocal.setItem(syncedKey(year),etag);}catch(e){}
+  const after=billingAvailability(p);
+  app.billHours=reconcileBillingHours(before,after,app.billHours);
+  if(!project(p)||billingAvailabilityChanged(before,after)||oldRate!==tariff(project(p))){
+   render();notify('Actuele uren zijn opgehaald en herberekend. Controleer het bijgewerkte voorstel en klik opnieuw op Declaratie vastleggen.');return;
+  }
+  createBillFromCurrentData();
+ }catch(e){notify(e.message,true);}
+ finally{billingRefreshing=false;if(button)button.disabled=false;}
+}
+function createBillFromCurrentData(){if(!requireLogin())return;let p=project(app.billingProject);if(!p)return;for(let r of availableEntries(p.Projectnummer)){let v=num(app.billHours[r.Id]??availableHours(r));if(v<0||v>availableHours(r)+.0001){notify('Uren overschrijden het openstaande saldo.',true);return;}}let {hrs,amount,rate}=computedBill(),mode=app.billMethod;if((mode==='Uren'&&hrs<=0)||(mode==='Percentage'&&num(app.billPercentage)<=0)||(mode!=='Uren'&&amount<=0)){notify('Selecteer uren of vul een geldig bedrag in.',true);return;}if(amount<=0&&mode==='Uren'){notify('Stel eerst een uurtarief in bij het project.',true);return;}let d={Id:uid(),Projectnummer:p.Projectnummer,Datum:today(),Kenmerk:$('billReference')?.value.trim()||'',Status:'concept',Methode:mode,Uurtarief:rate,Percentage:mode==='Percentage'?num(app.billPercentage):'',Grondslag:mode==='Percentage'||mode==='Vast bedrag'?num(app.billBase):'',BedragExBtw:amount,BtwPercentage:'',Opmerking:$('billNote')?.value||'',Aangemaakt:new Date().toISOString()};for(let r of availableEntries(p.Projectnummer)){let v=num(app.billHours[r.Id]??availableHours(r));if(v>0)app.db.Declaratieregels.push({Id:uid(),DeclaratieId:d.Id,RegistratieId:r.Id,Uren:v,Omschrijving:r.Activiteit});}app.db.Declaraties.push(d);audit('Toegevoegd','Declaratie',d.Id,`${p.Projectnummer}, ${hrs} uur, ${amount} euro`);persist();initializeBilling(p.Projectnummer);render();notify('Declaratievoorstel vastgelegd. Uren zijn gereserveerd.',false,true);}
 function createNextYear(){if(!requireLogin())return;let target=app.year+1;modal(`Nieuw jaar ${target}`,`<p>Projecten en activiteiten overnemen uit ${app.year}. Registraties, declaraties en uren beginnen op nul.</p><p class="subnote">Het bestaande jaar blijft ongewijzigd.</p>`,`${b('Annuleren','close-modal')}${b('Jaar aanmaken','confirm-new-year','primary')}`);}
 async function confirmNextYear(){
  if(!requireLogin()||cloudSaving||app.cloud.busy||app.cloud.conflict||app.cloud.dirty){notify('Sla eerst het huidige jaar op STACK op.',true);return;}
