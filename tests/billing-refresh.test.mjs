@@ -15,5 +15,5 @@ test('Team: new registrations included, full selection grows, partial and exclud
  const reconcile=extract(team,'reconcileClaimMinutes','claimDraft','reconcileClaimMinutes');
  const before=new Map([['full',120],['partial',300],['excluded',180],['gone',60]]);
  const after=new Map([['full',240],['partial',120],['excluded',360],['new',180]]);
- assert.deepEqual([...reconcile(before,after,new Map([['full',120],['partial',240],['excluded',0],['gone',60]]))],[['full',240],['partial',120],['excluded',0],['new',180]]);
+ assert.deepEqual(Array.from(reconcile(before,after,new Map([['full',120],['partial',240],['excluded',0],['gone',60]])), ([id,minutes])=>[id,minutes]),[['full',240],['partial',120],['excluded',0],['new',180]]);
 });
