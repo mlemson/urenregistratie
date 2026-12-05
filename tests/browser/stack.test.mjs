@@ -39,6 +39,8 @@ test('existing STACK homepage: login, dashboard, project, agenda, optional modul
   }
   await route.abort();
  });
+ // Match the fixed November 2026 fixture, regardless of the CI run date.
+ await page.clock.setFixedTime(new Date('2026-11-25T12:00:00Z'));
  await page.goto(origin+'/urenregistratie/');
  await page.getByRole('heading',{name:'Inloggen'}).waitFor();
  assert.equal(await page.locator('body').evaluate(n=>n.classList.contains('stack-authed')),false);
